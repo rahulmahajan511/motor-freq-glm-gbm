@@ -1,4 +1,4 @@
-"""FastAPI service for the motor frequency models (issue #7).
+"""FastAPI service for the motor frequency models (issues #7 and #8).
 
 Run from the repo root: uvicorn motorfreq.api:app
 Models load once at startup from MODEL_DIR (default ./models).
@@ -20,7 +20,7 @@ async def lifespan(app: FastAPI):
     state.clear()
 
 
-app = FastAPI(title='Motor frequency API', version='0.1.0', lifespan=lifespan)
+app = FastAPI(title='Motor frequency API', version='0.2.0', lifespan=lifespan)
 
 EXAMPLE = {'Area': 'D', 'VehBrand': 'B12', 'VehGas': 'Regular', 'Region': 'R82',
            'VehPower': 6, 'VehAge': 3, 'DrivAge': 35, 'BonusMalus': 60, 'Density': 1500}
@@ -50,6 +50,22 @@ class Prediction(BaseModel):
     capped_fields: list[str]
 
 
+class Explanation(BaseModel):
+    frequency: float
+    bias_log: float
+    bias_frequency: float
+    contributions_log: dict[str, float]
+    relativities: dict[str, float]
+    capped_fields: list[str]
+
+
+def _unknown_level(e: service.UnknownLevelError) -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail={'field': e.field, 'value': e.value, 'allowed': e.allowed},
+    )
+
+
 @app.get('/health')
 def health():
     return {'status': 'ok', 'models_loaded': 'models' in state}
@@ -63,7 +79,16 @@ def predict(policy: Policy):
     try:
         return service.predict(state['models'], policy.model_dump())
     except service.UnknownLevelError as e:
-        raise HTTPException(
-            status_code=422,
-            detail={'field': e.field, 'value': e.value, 'allowed': e.allowed},
-        ) from e
+        raise _unknown_level(e) from e
+
+
+@app.post('/explain', response_model=Explanation)
+def explain_policy(policy: Policy):
+    """LightGBM TreeSHAP contributions for one policy, in log space. Relativities are
+    exp(contribution) against the model's expected value, not against a base level,
+    so they are not comparable with GLM base-level relativities. frequency equals
+    exp(bias_log + sum of contributions). Unknown categories return 422."""
+    try:
+        return service.explain(state['models'], policy.model_dump())
+    except service.UnknownLevelError as e:
+        raise _unknown_level(e) from e
