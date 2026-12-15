@@ -56,7 +56,8 @@ def fit_gbm(train: pd.DataFrame, valid: pd.DataFrame) -> dict:
         prepare(train, levels),
         train['Freq'],
         sample_weight=train['Exposure'],
-        eval_set=[(prepare(valid, levels), valid['Freq'])],
+        eval_X=prepare(valid, levels),
+	 eval_y=valid['Freq'],
         eval_sample_weight=[valid['Exposure']],
         callbacks=[lgb.early_stopping(100), lgb.log_evaluation(100)],
     )
