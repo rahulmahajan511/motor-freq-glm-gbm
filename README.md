@@ -4,9 +4,10 @@ A claim-frequency model for motor insurance, built two ways: a Poisson GLM (the 
 
 The GBM ranks risks better than the GLM on held-out data. It is also more overfit, and its calibration varies by risk decile. Both points are covered below.
 
-## Important: what the relativities mean
+## Important: two kinds of relativity
 
-The relativities in `reports/glm_relativities.csv` and returned by the API are exp(contribution) against the model's expected value. They are **not** GLM base-level relativities. Do not compare them with a rating-plan base level or read them as one.
+- `reports/glm_relativities.csv` holds GLM relativities: exp(coefficient) per level, with each factor's GLM base level set to 1.000. These can be compared with a rating-plan base level. Each row has an approximate 95% interval, and levels with fewer than 100 training claims are flagged `thin` because their estimates are noisy.
+- The API's `relativities` field holds LightGBM TreeSHAP contributions: exp(contribution) against the model's expected value (`bias_frequency`). These are GBM relativities, not GLM base-level relativities, so do not compare them with a rating-plan base level.
 
 ## Results (test set)
 
